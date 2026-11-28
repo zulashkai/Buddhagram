@@ -121,6 +121,11 @@ async function shrink(file, max = 1600) {
 }
 
 // ---------- Shared library (Supabase REST) ----------
+async function httpError(r, what) {
+  let detail = '';
+  try { const j = await r.json(); detail = j.message || j.error || ''; } catch (e) {}
+  return new Error(`${what}: HTTP ${r.status} ${detail}`.trim());
+}
 async function listPhotos() {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/photos?select=id,path&order=id.asc`, { headers: AUTH });
   if (!r.ok) {
@@ -137,7 +142,7 @@ async function hashExists(hash) {
 async function storageUpload(path, blob) {
   const r = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
     method: 'POST', headers: { ...AUTH, 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
-  if (!r.ok) throw new Error('upload failed');
+  if (!r.ok) throw await httpError(r, 'file upload');
 }
 async function storageDelete(path) {
   await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, { method: 'DELETE', headers: AUTH });
@@ -148,12 +153,12 @@ async function insertRow(path, hash) {
     headers: { ...AUTH, 'Content-Type': 'application/json', Prefer: 'return=representation' },
     body: JSON.stringify({ path, hash }) });
   if (r.status === 409) return { duplicate: true };
-  if (!r.ok) throw new Error('insert failed');
+  if (!r.ok) throw await httpError(r, 'saving photo');
   return { id: (await r.json())[0].id };
 }
 async function deleteRow(id) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/photos?id=eq.${id}`, { method: 'DELETE', headers: AUTH });
-  if (!r.ok) throw new Error('delete failed');
+  if (!r.ok) throw await httpError(r, 'delete');
 }
 
 // ---------- Endless feed ----------
@@ -232,7 +237,7 @@ fileInput.addEventListener('change', async () => {
   fileInput.value = '';
   closeMenu();
   if (!files.length) return;
-  let added = 0, dups = 0, failed = 0, firstId = null;
+  let added = 0, dups = 0, failed = 0, firstId = null, lastErr = '';
   for (let i = 0; i < files.length; i++) {
     toast(`Uploading ${i + 1} of ${files.length}…`, 0);
     try {
@@ -245,13 +250,13 @@ fileInput.addEventListener('change', async () => {
       const res = await insertRow(path, hash);
       if (res.duplicate) { await storageDelete(path); dups++; }
       else { added++; if (firstId === null) firstId = res.id; }
-    } catch (e) { failed++; }
+    } catch (e) { failed++; lastErr = e.message || String(e); }
   }
   const parts = [];
   if (added) parts.push(`${added} added`);
   if (dups) parts.push(`${dups} already in the library`);
-  if (failed) parts.push(`${failed} failed`);
-  toast(parts.join(' · ') || 'Nothing to upload');
+  if (failed) parts.push(`${failed} failed (${lastErr})`);
+  toast(parts.join(' · ') || 'Nothing to upload', failed ? 15000 : 3500);
   try { await load(firstId); } catch (e) {}
 });
 
@@ -267,7 +272,7 @@ deleteBtn.addEventListener('click', async () => {
     await deleteRow(p.id);
     await storageDelete(p.path);
     await load(next ? next.id : null);
-  } catch (e) { toast('Could not delete the photo'); }
+  } catch (e) { toast('Could not delete the photo (' + e.message + ')', 10000); }
 });
 
 // ---------- Menu ----------
