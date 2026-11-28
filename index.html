@@ -14,30 +14,11 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-
-<!-- Icons: browser tab, iPhone/iPad home screen, Android home screen -->
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
-<meta name="theme-color" content="#000000">
-<meta name="apple-mobile-web-app-title" content="Photo Feed">
-
-<!-- Preview card when the link is shared (WhatsApp, iMessage, Telegram, etc.).
-     IMPORTANT: replace the URLs below with your real GitHub Pages address. -->
-<meta property="og:type" content="website">
-<meta property="og:title" content="Photo Feed">
-<meta property="og:description" content="Scroll through your photos.">
-<meta property="og:image" content="https://YOUR-USERNAME.github.io/YOUR-REPO/icon-512.png">
-<meta property="og:url" content="https://YOUR-USERNAME.github.io/YOUR-REPO/">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:image" content="https://YOUR-USERNAME.github.io/YOUR-REPO/icon-512.png">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; background: #000; color: #fff;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 
-  /* Feed: one photo per screen, snaps like Instagram/TikTok */
   #feed { height: 100dvh; overflow-y: scroll; scroll-snap-type: y mandatory;
     overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   #feed::-webkit-scrollbar { display: none; }
@@ -45,7 +26,6 @@
     display: flex; align-items: center; justify-content: center; background: #111; }
   .photo img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; }
 
-  /* Hamburger */
   #menuBtn { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 12px); right: 12px; z-index: 10;
     width: 44px; height: 44px; border: 0; border-radius: 50%; cursor: pointer;
     background: rgba(0,0,0,.55); backdrop-filter: blur(8px);
@@ -53,7 +33,7 @@
   #menuBtn span { display: block; width: 20px; height: 2px; background: #fff; border-radius: 2px; }
 
   #menu { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 62px); right: 12px; z-index: 10;
-    min-width: 210px; background: rgba(30,30,30,.95); backdrop-filter: blur(12px);
+    min-width: 230px; background: rgba(30,30,30,.95); backdrop-filter: blur(12px);
     border-radius: 14px; overflow: hidden; display: none; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
   #menu.open { display: block; }
   #menu button, #menu label { display: block; width: 100%; padding: 14px 18px; text-align: left;
@@ -62,12 +42,12 @@
   #menu .danger { color: #ff6b6b; border-top: 1px solid rgba(255,255,255,.12); }
   #menu .danger:disabled { opacity: .4; cursor: default; }
 
-  #counter { position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); left: 50%;
-    transform: translateX(-50%); z-index: 5; font-size: 13px; padding: 5px 12px; border-radius: 20px;
-    background: rgba(0,0,0,.5); }
-
   #empty { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     text-align: center; padding: 30px; color: #aaa; line-height: 1.5; pointer-events: none; }
+
+  #toast { position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); left: 50%;
+    transform: translateX(-50%); z-index: 20; max-width: 90%; padding: 10px 16px; border-radius: 20px;
+    background: rgba(30,30,30,.95); font-size: 14px; text-align: center; display: none; }
 </style>
 </head>
 <body>
@@ -81,88 +61,48 @@
 </div>
 
 <div id="feed"></div>
-<div id="empty">No photos yet.<br>Open the menu (top right) and tap “Upload photos”.</div>
-<div id="counter"></div>
+<div id="empty"></div>
+<div id="toast"></div>
 
 <script>
-// ---------- Storage (IndexedDB, so photos survive page reloads) ----------
-const DB_NAME = 'photo-feed', STORE = 'photos';
+// ====== SETUP: paste your two Supabase values here (see the setup steps) ======
+const SUPABASE_URL = 'PASTE_PROJECT_URL_HERE';      // e.g. https://abcdxyz.supabase.co
+const SUPABASE_KEY = 'PASTE_ANON_PUBLIC_KEY_HERE';  // the "anon public" key
+// ==============================================================================
 
-function openDB() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true });
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-function run(mode, fn) {
-  return openDB().then(db => new Promise((resolve, reject) => {
-    const t = db.transaction(STORE, mode);
-    const req = fn(t.objectStore(STORE));
-    t.oncomplete = () => resolve(req && req.result);
-    t.onerror = () => reject(t.error);
-  }));
-}
-const dbAll    = () => run('readonly',  s => s.getAll());
-const dbAdd    = blob => run('readwrite', s => s.add({ blob, added: Date.now() }));
-const dbDelete = id => run('readwrite', s => s.delete(id));
+const BUCKET = 'photos';
+const AUTH = { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY };
+const configured = !SUPABASE_URL.startsWith('PASTE') && !SUPABASE_KEY.startsWith('PASTE');
 
-// ---------- State & elements ----------
 const feed = document.getElementById('feed');
 const emptyEl = document.getElementById('empty');
-const counter = document.getElementById('counter');
 const menu = document.getElementById('menu');
 const menuBtn = document.getElementById('menuBtn');
 const deleteBtn = document.getElementById('deleteBtn');
 const fileInput = document.getElementById('fileInput');
+const toastEl = document.getElementById('toast');
 
-let photos = [];       // [{id, url}]
-let currentId = null;  // id of the photo currently on screen
+let photos = [];      // [{id, path, url}] from the shared library
+let base = [];        // one "set" of slides (photos repeated if the library is tiny)
+let currentId = null;
+let jumping = false;
 
-const observer = new IntersectionObserver(entries => {
-  entries.forEach(e => {
-    if (e.isIntersecting) { currentId = Number(e.target.dataset.id); updateCounter(); }
-  });
-}, { root: feed, threshold: 0.6 });
+// ---------- Small helpers ----------
+let toastTimer;
+function toast(msg, ms = 3500) {
+  toastEl.textContent = msg;
+  toastEl.style.display = 'block';
+  clearTimeout(toastTimer);
+  if (ms) toastTimer = setTimeout(() => toastEl.style.display = 'none', ms);
+}
+const publicUrl = path => `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
 
-function updateCounter() {
-  const i = photos.findIndex(p => p.id === currentId);
-  counter.textContent = photos.length && i >= 0 ? `${i + 1} / ${photos.length}` : '';
-  counter.style.display = photos.length ? 'block' : 'none';
-  deleteBtn.disabled = !photos.length;
+async function sha256(file) {
+  const buf = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-function makeSlide(p) {
-  const sec = document.createElement('section');
-  sec.className = 'photo';
-  sec.dataset.id = p.id;
-  const img = document.createElement('img');
-  img.src = p.url;
-  img.alt = 'Photo';
-  img.draggable = false;
-  sec.appendChild(img);
-  observer.observe(sec);
-  return sec;
-}
-
-async function load(scrollToId) {
-  const rows = await dbAll();
-  photos.forEach(p => URL.revokeObjectURL(p.url));
-  photos = rows.map(r => ({ id: r.id, url: URL.createObjectURL(r.blob) }));
-  feed.innerHTML = '';
-  photos.forEach(p => feed.appendChild(makeSlide(p)));
-  emptyEl.style.display = photos.length ? 'none' : 'flex';
-  if (scrollToId != null) {
-    const el = feed.querySelector(`[data-id="${scrollToId}"]`);
-    if (el) el.scrollIntoView();
-  }
-  if (!photos.some(p => p.id === currentId)) currentId = photos[0] ? photos[0].id : null;
-  updateCounter();
-}
-
-// ---------- Upload ----------
-// Shrink big phone photos so storage stays small and the feed stays fast
+// Shrink big phone photos so the shared library stays light and fast
 async function shrink(file, max = 1600) {
   try {
     const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -171,34 +111,154 @@ async function shrink(file, max = 1600) {
     c.width = Math.round(bmp.width * scale);
     c.height = Math.round(bmp.height * scale);
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    return await new Promise(res => c.toBlob(b => res(b || file), 'image/jpeg', 0.88));
-  } catch (e) {
-    return file; // fall back to the original if it can't be decoded
-  }
+    return await new Promise(res => c.toBlob(b => res(b || file), 'image/jpeg', 0.85));
+  } catch (e) { return file; }
 }
 
-fileInput.addEventListener('change', async () => {
-  const files = [...fileInput.files].filter(f => f.type.startsWith('image/'));
-  if (!files.length) return;
-  let firstId = null;
-  for (const f of files) {
-    const id = await dbAdd(await shrink(f));
-    if (firstId === null) firstId = id;
+// ---------- Shared library (Supabase REST) ----------
+async function listPhotos() {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/photos?select=id,path&order=id.asc`, { headers: AUTH });
+  if (!r.ok) throw new Error('list failed');
+  return (await r.json()).map(p => ({ ...p, url: publicUrl(p.path) }));
+}
+async function hashExists(hash) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/photos?select=id&hash=eq.${hash}`, { headers: AUTH });
+  return r.ok && (await r.json()).length > 0;
+}
+async function storageUpload(path, blob) {
+  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
+    method: 'POST', headers: { ...AUTH, 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
+  if (!r.ok) throw new Error('upload failed');
+}
+async function storageDelete(path) {
+  await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, { method: 'DELETE', headers: AUTH });
+}
+async function insertRow(path, hash) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/photos`, {
+    method: 'POST',
+    headers: { ...AUTH, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: JSON.stringify({ path, hash }) });
+  if (r.status === 409) return { duplicate: true };
+  if (!r.ok) throw new Error('insert failed');
+  return { id: (await r.json())[0].id };
+}
+async function deleteRow(id) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/photos?id=eq.${id}`, { method: 'DELETE', headers: AUTH });
+  if (!r.ok) throw new Error('delete failed');
+}
+
+// ---------- Endless feed ----------
+// The library is drawn 3 times in a row. When you scroll into the first or last copy,
+// the view silently jumps by exactly one copy, so scrolling never ends in either direction.
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(e => { if (e.isIntersecting) currentId = Number(e.target.dataset.id); });
+}, { root: feed, threshold: 0.6 });
+
+function makeSlide(p) {
+  const sec = document.createElement('section');
+  sec.className = 'photo';
+  sec.dataset.id = p.id;
+  const img = document.createElement('img');
+  img.src = p.url; img.alt = 'Photo'; img.loading = 'lazy'; img.decoding = 'async'; img.draggable = false;
+  sec.appendChild(img);
+  observer.observe(sec);
+  return sec;
+}
+
+function render() {
+  observer.disconnect();
+  feed.innerHTML = '';
+  deleteBtn.disabled = !photos.length;
+  if (!photos.length) {
+    base = [];
+    emptyEl.innerHTML = 'No photos yet.<br>Open the menu (top right) and tap “Upload photos”.';
+    emptyEl.style.display = 'flex';
+    return;
   }
-  fileInput.value = '';
-  closeMenu();
-  await load(firstId);
+  emptyEl.style.display = 'none';
+  base = photos.slice();
+  while (base.length < 5) base = base.concat(photos);   // tiny library: repeat so looping stays smooth
+  for (let s = 0; s < 3; s++) base.forEach(p => feed.appendChild(makeSlide(p)));
+}
+
+function goTo(id) {
+  if (!base.length) return;
+  let idx = base.findIndex(p => p.id === id);
+  if (idx < 0) idx = 0;
+  const h = feed.clientHeight;
+  feed.style.scrollSnapType = 'none';
+  feed.scrollTop = base.length * h + idx * h;      // middle copy
+  requestAnimationFrame(() => { feed.style.scrollSnapType = ''; });
+  currentId = base[idx].id;
+}
+
+feed.addEventListener('scroll', () => {
+  if (jumping || !base.length) return;
+  const set = base.length * feed.clientHeight, st = feed.scrollTop;
+  let target = null;
+  if (st < set * 0.5) target = st + set;
+  else if (st >= set * 2.5) target = st - set;
+  if (target === null) return;
+  jumping = true;
+  feed.style.scrollSnapType = 'none';
+  feed.scrollTop = target;
+  requestAnimationFrame(() => { feed.style.scrollSnapType = ''; jumping = false; });
 });
 
-// ---------- Delete ----------
-deleteBtn.addEventListener('click', async () => {
-  if (currentId == null) return;
-  if (!confirm('Delete this photo?')) return;
-  const i = photos.findIndex(p => p.id === currentId);
-  const next = photos[i + 1] || photos[i - 1];
-  await dbDelete(currentId);
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => goTo(currentId), 150);
+});
+
+async function load(showId) {
+  photos = await listPhotos();
+  render();
+  goTo(showId != null ? showId : (photos.some(p => p.id === currentId) ? currentId : (photos[0] && photos[0].id)));
+}
+
+// ---------- Upload (exact duplicates are skipped) ----------
+fileInput.addEventListener('change', async () => {
+  const files = [...fileInput.files].filter(f => f.type.startsWith('image/'));
+  fileInput.value = '';
   closeMenu();
-  await load(next ? next.id : null);
+  if (!files.length) return;
+  let added = 0, dups = 0, failed = 0, firstId = null;
+  for (let i = 0; i < files.length; i++) {
+    toast(`Uploading ${i + 1} of ${files.length}…`, 0);
+    try {
+      const hash = await sha256(files[i]);
+      if (await hashExists(hash)) { dups++; continue; }
+      const blob = await shrink(files[i]);
+      const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+      const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      await storageUpload(path, blob);
+      const res = await insertRow(path, hash);
+      if (res.duplicate) { await storageDelete(path); dups++; }
+      else { added++; if (firstId === null) firstId = res.id; }
+    } catch (e) { failed++; }
+  }
+  const parts = [];
+  if (added) parts.push(`${added} added`);
+  if (dups) parts.push(`${dups} already in the library`);
+  if (failed) parts.push(`${failed} failed`);
+  toast(parts.join(' · ') || 'Nothing to upload');
+  try { await load(firstId); } catch (e) {}
+});
+
+// ---------- Delete (removes it for everyone) ----------
+deleteBtn.addEventListener('click', async () => {
+  const p = photos.find(x => x.id === currentId);
+  if (!p) return;
+  if (!confirm('Delete this photo for everyone?')) return;
+  closeMenu();
+  const i = photos.indexOf(p);
+  const next = photos[i + 1] || photos[i - 1];
+  try {
+    await deleteRow(p.id);
+    await storageDelete(p.path);
+    await load(next ? next.id : null);
+  } catch (e) { toast('Could not delete the photo'); }
 });
 
 // ---------- Menu ----------
@@ -206,30 +266,19 @@ function closeMenu() { menu.classList.remove('open'); }
 menuBtn.addEventListener('click', e => { e.stopPropagation(); menu.classList.toggle('open'); });
 document.addEventListener('click', e => { if (!menu.contains(e.target)) closeMenu(); });
 
-// ---------- First visit: a few sample gradients so the feed isn't empty ----------
-async function seedSamples() {
-  if (localStorage.getItem('seeded')) return;
-  const palettes = [['#ff9a9e', '#fad0c4'], ['#a18cd1', '#fbc2eb'], ['#84fab0', '#8fd3f4']];
-  for (const [a, b] of palettes) {
-    const c = document.createElement('canvas');
-    c.width = 1080; c.height = 1350;
-    const ctx = c.getContext('2d');
-    const g = ctx.createLinearGradient(0, 0, 1080, 1350);
-    g.addColorStop(0, a); g.addColorStop(1, b);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 1080, 1350);
-    ctx.fillStyle = 'rgba(255,255,255,.85)';
-    ctx.font = '600 64px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('Sample photo', 540, 675);
-    ctx.font = '36px sans-serif';
-    ctx.fillText('Upload your own from the menu', 540, 740);
-    await dbAdd(await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)));
-  }
-  localStorage.setItem('seeded', '1');
-}
-
+// ---------- Start ----------
 (async () => {
-  if ((await dbAll()).length === 0) await seedSamples();
-  await load();
+  if (!configured) {
+    deleteBtn.disabled = true;
+    emptyEl.innerHTML = 'Almost there: paste your Supabase URL and key<br>at the top of the script in index.html.';
+    emptyEl.style.display = 'flex';
+    return;
+  }
+  try { await load(); }
+  catch (e) {
+    emptyEl.innerHTML = 'Could not reach the photo library.<br>Check your Supabase URL and key.';
+    emptyEl.style.display = 'flex';
+  }
 })();
 </script>
 </body>
