@@ -66,12 +66,17 @@
 
 <script>
 // ====== SETUP: paste your two Supabase values here (see the setup steps) ======
-const SUPABASE_URL = 'https://jmekhewjeaatsllzglbu.supabase.co/rest/v1/';      // e.g. https://abcdxyz.supabase.co
-const SUPABASE_KEY = 'sb_publishable_VdWtJ1ytb2-k2GJx__UfLQ_nuh90cin';  // the "anon public" key
+const SUPABASE_URL_RAW = 'https://jmekhewjeaatsllzglbu.supabase.co';      // e.g. https://abcdxyz.supabase.co
+const SUPABASE_KEY_RAW = 'sb_publishable_VdWtJ1ytb2-k2GJx__UfLQ_nuh90cin';  // the "anon public" key
 // ==============================================================================
 
+const SUPABASE_URL = SUPABASE_URL_RAW.trim().replace(/\/+$/, '').replace(/\/rest\/v1$/, '');
+const SUPABASE_KEY = SUPABASE_KEY_RAW.trim();
 const BUCKET = 'photos';
-const AUTH = { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY };
+// Works with both key styles: old "anon" keys (start with eyJ) and new "publishable" keys (sb_publishable_...)
+const AUTH = SUPABASE_KEY.startsWith('eyJ')
+  ? { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY }
+  : { apikey: SUPABASE_KEY };
 const configured = !SUPABASE_URL.startsWith('PASTE') && !SUPABASE_KEY.startsWith('PASTE');
 
 const feed = document.getElementById('feed');
@@ -118,7 +123,11 @@ async function shrink(file, max = 1600) {
 // ---------- Shared library (Supabase REST) ----------
 async function listPhotos() {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/photos?select=id,path&order=id.asc`, { headers: AUTH });
-  if (!r.ok) throw new Error('list failed');
+  if (!r.ok) {
+    let detail = '';
+    try { detail = (await r.json()).message || ''; } catch (e) {}
+    throw new Error(`HTTP ${r.status} ${detail}`.trim());
+  }
   return (await r.json()).map(p => ({ ...p, url: publicUrl(p.path) }));
 }
 async function hashExists(hash) {
@@ -276,7 +285,7 @@ document.addEventListener('click', e => { if (!menu.contains(e.target)) closeMen
   }
   try { await load(); }
   catch (e) {
-    emptyEl.innerHTML = 'Could not reach the photo library.<br>Check your Supabase URL and key.';
+    emptyEl.innerHTML = 'Could not reach the photo library.<br><small>' + String(e.message).replace(/</g, '&lt;') + '</small>';
     emptyEl.style.display = 'flex';
   }
 })();
