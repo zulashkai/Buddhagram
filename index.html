@@ -67,28 +67,42 @@
   /* iPhone pictures sit on the left side */
   #iphone figure svg { margin: 0 auto 0 0; }
   #iphone .arrow { text-align: left; padding-left: 24px; }
-  #autoBtn span { float: right; color: #aaa; }
+  #autoBtn { display: flex; justify-content: space-between; gap: 16px; }
+  #autoBtn .state { color: #aaa; }
+  #menu { max-width: calc(100vw - 24px); }
+
+  /* First-upload notice */
+  #rules { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.78); display: none;
+    align-items: center; justify-content: center; padding: 24px; }
+  #rules.open { display: flex; }
+  #rules .card { background: #1c1c1e; border-radius: 18px; padding: 22px; max-width: 420px; width: 100%; }
+  #rules h2 { font-size: 20px; margin-bottom: 12px; }
+  #rules p { font-size: 16px; line-height: 1.55; color: #ddd; margin-bottom: 20px; }
+  #rules .btns { display: flex; gap: 10px; justify-content: flex-end; }
+  #rules button { border: 0; border-radius: 22px; padding: 11px 18px; font-size: 16px; cursor: pointer;
+    background: rgba(255,255,255,.12); color: #fff; }
+  #rules button.yes { background: #ffd54a; color: #000; font-weight: 600; }
 </style>
 </head>
 <body>
 
 <button id="menuBtn" aria-label="Menu"><span></span><span></span><span></span></button>
 <div id="menu">
-  <label>Upload photos
+  <label id="uploadLabel"><span data-i18n="upload">Upload photos</span>
     <input id="fileInput" type="file" accept="image/*" multiple hidden>
   </label>
-  <button id="autoBtn">Autoscroll <span>off</span></button>
-  <button id="addIconBtn">Add icon</button>
-  <button id="deleteBtn" class="danger">Delete current photo</button>
+  <button id="autoBtn"><span data-i18n="autoscroll">Autoscroll</span><span class="state">OFF</span></button>
+  <button id="addIconBtn" data-i18n="addIcon">Add icon</button>
+  <button id="deleteBtn" class="danger" data-i18n="delete">Delete current photo</button>
 </div>
 
 <div id="feed"></div>
 <div id="empty"></div>
 <div id="guide" role="dialog" aria-label="Add icon">
   <div class="inner">
-    <button class="back" id="guideBack">← Back to photos</button>
-    <h1>Add the Buddhagram icon</h1>
-    <p class="lead">Put Buddhagram on your phone’s home screen, so you can open it with one tap like any other app.</p>
+    <button class="back" id="guideBack" data-i18n="guideBack">← Back to photos</button>
+    <h1 data-i18n="guideTitle">Add icon to home screen</h1>
+    <p class="lead" data-i18n="guideLead">Put Buddhagram on your phone’s home screen, so you can open it with one tap like any other app.</p>
     <section id="iphone">
         <figure><svg viewBox="0 0 320 64" role="img" aria-label="Safari address bar with the menu button on the left, circled">
   <rect x="0" y="8" width="320" height="48" rx="24" fill="#2c2c2e"/>
@@ -100,15 +114,15 @@
         <div class="arrow">↓</div>
         <figure><svg viewBox="0 0 320 56" role="img" aria-label="Menu row called Share, circled">
   <rect width="320" height="56" rx="14" fill="#2c2c2e"/>
-  <text x="20" y="35" fill="#fff" font-size="18" font-family="-apple-system, Roboto, 'Segoe UI', sans-serif">Share</text>
-  <g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M276 26h-4v18h20V26h-4"/><path d="M282 34V14"/><path d="M275 21l7-7 7 7"/></g>
+  <text x="58" y="35" fill="#fff" font-size="16" font-family="-apple-system, Roboto, 'Segoe UI', sans-serif" data-i18n="iosShare">Share</text>
+  <g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M24 26h-4v18h20V26h-4"/><path d="M30 34V14"/><path d="M23 21l7-7 7 7"/></g>
   <rect x="2" y="2" width="316" height="52" rx="13" fill="none" stroke="#ffd54a" stroke-width="3"/>
 </svg></figure>
         <div class="arrow">↓</div>
         <figure><svg viewBox="0 0 320 56" role="img" aria-label="Menu row called Add to Home Screen, circled">
   <rect width="320" height="56" rx="14" fill="#2c2c2e"/>
-  <text x="20" y="35" fill="#fff" font-size="18" font-family="-apple-system, Roboto, 'Segoe UI', sans-serif">Add to Home Screen</text>
-  <g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="270" y="16" width="24" height="24" rx="6"/><path d="M282 22v12M276 28h12"/></g>
+  <text x="58" y="35" fill="#fff" font-size="15" font-family="-apple-system, Roboto, 'Segoe UI', sans-serif" data-i18n="iosHome">Add to Home Screen</text>
+  <g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="16" width="24" height="24" rx="6"/><path d="M32 22v12M26 28h12"/></g>
   <rect x="2" y="2" width="316" height="52" rx="13" fill="none" stroke="#ffd54a" stroke-width="3"/>
 </svg></figure>
     </section>
@@ -123,10 +137,20 @@
         <figure><svg viewBox="0 0 320 56" role="img" aria-label="Menu row called Add to Home screen, circled">
   <rect width="320" height="56" rx="14" fill="#2c2c2e"/>
   <g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="12" width="20" height="32" rx="4"/><path d="M30 22v12M24 28h12"/></g>
-  <text x="58" y="35" fill="#fff" font-size="18" font-family="-apple-system, Roboto, 'Segoe UI', sans-serif">Add to Home screen</text>
+  <text x="58" y="35" fill="#fff" font-size="15" font-family="-apple-system, Roboto, 'Segoe UI', sans-serif" data-i18n="andHome">Add to Home screen</text>
   <rect x="2" y="2" width="316" height="52" rx="13" fill="none" stroke="#ffd54a" stroke-width="3"/>
 </svg></figure>
     </section>
+  </div>
+</div>
+<div id="rules" role="dialog" aria-modal="true">
+  <div class="card">
+    <h2 data-i18n="rulesTitle">Before you upload</h2>
+    <p data-i18n="rulesText">This is a shared space and everyone can see the photos you upload. We have a limited amount of space, so please upload only photos of enlightened beings. No group photos, no photos of students. The admin has the right to remove photos deemed unsuitable.</p>
+    <div class="btns">
+      <button id="rulesNo" data-i18n="cancel">Cancel</button>
+      <button id="rulesYes" class="yes" data-i18n="rulesOk">I understand</button>
+    </div>
   </div>
 </div>
 <div id="toast"></div>
@@ -158,6 +182,149 @@ let photos = [];      // [{id, path, url}] from the shared library
 let base = [];        // one "set" of slides (photos repeated if the library is tiny)
 let currentId = null;
 let busy = false;     // true while uploading/deleting, so auto-refresh stays out of the way
+
+// ---------- Language: Portuguese, Spanish and French follow the phone's language; everything else is English ----------
+const TXT = {
+ "en": {
+  "upload": "Upload photos",
+  "autoscroll": "Autoscroll",
+  "on": "ON",
+  "off": "OFF",
+  "addIcon": "Add icon",
+  "delete": "Delete current photo",
+  "confirmDelete": "Delete this photo for everyone?",
+  "noPhotos": "No photos yet.<br>Open the menu (top right) and tap “Upload photos”.",
+  "libError": "Could not reach the photo library.",
+  "uploading": "Uploading {i} of {n}…",
+  "added": "{n} added",
+  "dups": "{n} already in the library",
+  "failed": "{n} failed ({err})",
+  "nothing": "Nothing to upload",
+  "autoToastOn": "Autoscroll on",
+  "autoToastOff": "Autoscroll off",
+  "deleteFail": "Could not delete the photo",
+  "guideBack": "← Back to photos",
+  "guideTitle": "Add icon to home screen",
+  "guideLead": "Put Buddhagram on your phone’s home screen, so you can open it with one tap like any other app.",
+  "iosShare": "Share",
+  "iosHome": "Add to Home Screen",
+  "andHome": "Add to Home screen",
+  "rulesTitle": "Before you upload",
+  "rulesText": "This is a shared space and everyone can see the photos you upload. We have a limited amount of space, so please upload only photos of enlightened beings. No group photos, no photos of students. The admin has the right to remove photos deemed unsuitable.",
+  "cancel": "Cancel",
+  "rulesOk": "I understand"
+ },
+ "pt": {
+  "upload": "Enviar fotos",
+  "autoscroll": "Rolagem automática",
+  "on": "ON",
+  "off": "OFF",
+  "addIcon": "Adicionar ícone",
+  "delete": "Apagar a foto atual",
+  "confirmDelete": "Apagar esta foto para todos?",
+  "noPhotos": "Ainda não há fotos.<br>Abra o menu (canto superior direito) e toque em “Enviar fotos”.",
+  "libError": "Não foi possível acessar a biblioteca de fotos.",
+  "uploading": "Enviando {i} de {n}…",
+  "added": "{n} adicionada(s)",
+  "dups": "{n} já na biblioteca",
+  "failed": "{n} com falha ({err})",
+  "nothing": "Nada para enviar",
+  "autoToastOn": "Rolagem automática ligada",
+  "autoToastOff": "Rolagem automática desligada",
+  "deleteFail": "Não foi possível apagar a foto",
+  "guideBack": "← Voltar às fotos",
+  "guideTitle": "Adicionar ícone à tela inicial",
+  "guideLead": "Coloque o Buddhagram na tela inicial do seu celular para abri-lo com um toque, como qualquer outro app.",
+  "iosShare": "Compartilhar",
+  "iosHome": "Adicionar à Tela de Início",
+  "andHome": "Adicionar à tela inicial",
+  "rulesTitle": "Antes de enviar",
+  "rulesText": "Este é um espaço compartilhado e todos podem ver as fotos que você enviar. Temos espaço limitado, por isso envie apenas fotos de seres iluminados. Sem fotos de grupo e sem fotos de alunos. O administrador tem o direito de remover as fotos consideradas inadequadas.",
+  "cancel": "Cancelar",
+  "rulesOk": "Entendi"
+ },
+ "es": {
+  "upload": "Subir fotos",
+  "autoscroll": "Desplazamiento automático",
+  "on": "ON",
+  "off": "OFF",
+  "addIcon": "Añadir icono",
+  "delete": "Eliminar la foto actual",
+  "confirmDelete": "¿Eliminar esta foto para todos?",
+  "noPhotos": "Aún no hay fotos.<br>Abre el menú (arriba a la derecha) y toca «Subir fotos».",
+  "libError": "No se pudo acceder a la biblioteca de fotos.",
+  "uploading": "Subiendo {i} de {n}…",
+  "added": "{n} añadida(s)",
+  "dups": "{n} ya en la biblioteca",
+  "failed": "{n} con error ({err})",
+  "nothing": "Nada que subir",
+  "autoToastOn": "Desplazamiento automático activado",
+  "autoToastOff": "Desplazamiento automático desactivado",
+  "deleteFail": "No se pudo eliminar la foto",
+  "guideBack": "← Volver a las fotos",
+  "guideTitle": "Añadir icono a la pantalla de inicio",
+  "guideLead": "Pon Buddhagram en la pantalla de inicio de tu teléfono para abrirlo con un toque, como cualquier otra app.",
+  "iosShare": "Compartir",
+  "iosHome": "Añadir a pantalla de inicio",
+  "andHome": "Añadir a la pantalla de inicio",
+  "rulesTitle": "Antes de subir fotos",
+  "rulesText": "Este es un espacio compartido y todos pueden ver las fotos que subas. Tenemos espacio limitado, así que sube solo fotos de seres iluminados. Nada de fotos de grupo ni de estudiantes. El administrador tiene derecho a eliminar las fotos que considere no adecuadas.",
+  "cancel": "Cancelar",
+  "rulesOk": "Entendido"
+ },
+ "fr": {
+  "upload": "Ajouter des photos",
+  "autoscroll": "Défilement automatique",
+  "on": "ON",
+  "off": "OFF",
+  "addIcon": "Ajouter l’icône",
+  "delete": "Supprimer la photo actuelle",
+  "confirmDelete": "Supprimer cette photo pour tout le monde ?",
+  "noPhotos": "Pas encore de photos.<br>Ouvrez le menu (en haut à droite) et touchez « Ajouter des photos ».",
+  "libError": "Impossible d’accéder à la bibliothèque de photos.",
+  "uploading": "Envoi {i} sur {n}…",
+  "added": "{n} ajoutée(s)",
+  "dups": "{n} déjà dans la bibliothèque",
+  "failed": "{n} en échec ({err})",
+  "nothing": "Rien à ajouter",
+  "autoToastOn": "Défilement automatique activé",
+  "autoToastOff": "Défilement automatique désactivé",
+  "deleteFail": "Impossible de supprimer la photo",
+  "guideBack": "← Retour aux photos",
+  "guideTitle": "Ajouter l’icône à l’écran d’accueil",
+  "guideLead": "Placez Buddhagram sur l’écran d’accueil de votre téléphone pour l’ouvrir d’un seul toucher, comme n’importe quelle autre appli.",
+  "iosShare": "Partager",
+  "iosHome": "Sur l’écran d’accueil",
+  "andHome": "Ajouter à l’écran d’accueil",
+  "rulesTitle": "Avant d’ajouter des photos",
+  "rulesText": "Ceci est un espace partagé et tout le monde peut voir les photos que vous ajoutez. Notre espace est limité : merci de n’ajouter que des photos d’êtres illuminés. Pas de photos de groupe, pas de photos d’élèves. L’administrateur a le droit de retirer les photos jugées inappropriées.",
+  "cancel": "Annuler",
+  "rulesOk": "J’ai compris"
+ }
+};
+const PTPT = {
+ "guideTitle": "Adicionar ícone ao ecrã principal",
+ "guideLead": "Coloque o Buddhagram no ecrã principal do seu telemóvel para o abrir com um toque, como qualquer outra aplicação.",
+ "iosShare": "Partilhar",
+ "iosHome": "Adicionar ao ecrã principal",
+ "andHome": "Adicionar ao ecrã principal",
+ "uploading": "A enviar {i} de {n}…",
+ "rulesText": "Este é um espaço partilhado e todos podem ver as fotos que enviar. Temos espaço limitado, por isso envie apenas fotos de seres iluminados. Sem fotos de grupo e sem fotos de alunos. O administrador tem o direito de remover as fotos consideradas inadequadas."
+};
+const langTag = String((navigator.languages && navigator.languages[0]) || navigator.language || 'en').toLowerCase();
+const LANG = langTag.startsWith('pt') ? 'pt' : langTag.startsWith('es') ? 'es' : langTag.startsWith('fr') ? 'fr' : 'en';
+const PT_PT = LANG === 'pt' && langTag.startsWith('pt-pt');   // European Portuguese wording
+document.documentElement.lang = LANG;
+function t(key, vars) {
+  let str = (PT_PT && PTPT[key]) || TXT[LANG][key] || TXT.en[key] || key;
+  if (vars) for (const k in vars) str = str.split('{' + k + '}').join(vars[k]);
+  return str;
+}
+function applyLang() {
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelector('#autoBtn .state').textContent = t('off');
+}
+applyLang();
 
 // ---------- Small helpers ----------
 let toastTimer;
@@ -252,7 +419,7 @@ function render() {
   deleteBtn.disabled = !photos.length;
   if (!photos.length) {
     base = [];
-    emptyEl.innerHTML = 'No photos yet.<br>Open the menu (top right) and tap “Upload photos”.';
+    emptyEl.innerHTML = t('noPhotos');
     emptyEl.style.display = 'flex';
     return;
   }
@@ -310,7 +477,7 @@ fileInput.addEventListener('change', async () => {
   busy = true;
   let added = 0, dups = 0, failed = 0, firstId = null, lastErr = '';
   for (let i = 0; i < files.length; i++) {
-    toast(`Uploading ${i + 1} of ${files.length}…`, 0);
+    toast(t('uploading', { i: i + 1, n: files.length }), 0);
     try {
       const hash = await sha256(files[i]);
       if (await hashExists(hash)) { dups++; continue; }
@@ -324,10 +491,10 @@ fileInput.addEventListener('change', async () => {
     } catch (e) { failed++; lastErr = e.message || String(e); }
   }
   const parts = [];
-  if (added) parts.push(`${added} added`);
-  if (dups) parts.push(`${dups} already in the library`);
-  if (failed) parts.push(`${failed} failed (${lastErr})`);
-  toast(parts.join(' · ') || 'Nothing to upload', failed ? 15000 : 3500);
+  if (added) parts.push(t('added', { n: added }));
+  if (dups) parts.push(t('dups', { n: dups }));
+  if (failed) parts.push(t('failed', { n: failed, err: lastErr }));
+  toast(parts.join(' · ') || t('nothing'), failed ? 15000 : 3500);
   try { await load(firstId); } catch (e) {}
   busy = false;
 });
@@ -336,7 +503,7 @@ fileInput.addEventListener('change', async () => {
 deleteBtn.addEventListener('click', async () => {
   const p = photos.find(x => x.id === currentId);
   if (!p) return;
-  if (!confirm('Delete this photo for everyone?')) return;
+  if (!confirm(t('confirmDelete'))) return;
   closeMenu();
   busy = true;
   const i = photos.indexOf(p);
@@ -345,7 +512,7 @@ deleteBtn.addEventListener('click', async () => {
     await deleteRow(p.id);
     await storageDelete(p.path);
     await load(next ? next.id : null);
-  } catch (e) { toast('Could not delete the photo (' + e.message + ')', 10000); }
+  } catch (e) { toast(t('deleteFail') + ' (' + e.message + ')', 10000); }
   finally { busy = false; }
 });
 
@@ -364,6 +531,26 @@ function closeMenu() { menu.classList.remove('open'); }
 menuBtn.addEventListener('click', e => { e.stopPropagation(); menu.classList.toggle('open'); });
 document.addEventListener('click', e => { if (!menu.contains(e.target)) closeMenu(); });
 
+// ---------- First-upload notice (shown once per device) ----------
+const RULES_KEY = 'buddhagram-rules-accepted';
+const rulesEl = document.getElementById('rules');
+let rulesOK = false;
+try { rulesOK = localStorage.getItem(RULES_KEY) === '1'; } catch (e) {}
+document.getElementById('uploadLabel').addEventListener('click', e => {
+  if (rulesOK) return;                 // already accepted: the photo picker opens as usual
+  e.preventDefault();
+  closeMenu();
+  rulesEl.classList.add('open');
+});
+document.getElementById('rulesNo').addEventListener('click', () => rulesEl.classList.remove('open'));
+document.getElementById('rulesYes').addEventListener('click', () => {
+  rulesOK = true;
+  try { localStorage.setItem(RULES_KEY, '1'); } catch (e) {}
+  rulesEl.classList.remove('open');
+  fileInput.click();                   // now open the photo picker
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') rulesEl.classList.remove('open'); });
+
 // ---------- Autoscroll: next photo every 4 seconds, in a loop ----------
 const autoBtn = document.getElementById('autoBtn');
 let autoTimer = null;
@@ -375,16 +562,16 @@ function startAuto() { stopAuto(); autoTimer = setInterval(autoStep, 4000); }
 function stopAuto() { clearInterval(autoTimer); autoTimer = null; }
 autoBtn.addEventListener('click', () => {
   if (autoTimer) stopAuto(); else startAuto();
-  autoBtn.querySelector('span').textContent = autoTimer ? 'on' : 'off';
+  autoBtn.querySelector('.state').textContent = t(autoTimer ? 'on' : 'off');
   closeMenu();
-  toast(autoTimer ? 'Autoscroll on' : 'Autoscroll off', 1800);
+  toast(t(autoTimer ? 'autoToastOn' : 'autoToastOff'), 1800);
 });
 // Scrolling by hand (finger, mouse wheel or keyboard) switches autoscroll off
 function manualScroll() {
   if (!autoTimer) return;
   stopAuto();
-  autoBtn.querySelector('span').textContent = 'off';
-  toast('Autoscroll off', 1800);
+  autoBtn.querySelector('.state').textContent = t('off');
+  toast(t('autoToastOff'), 1800);
 }
 feed.addEventListener('touchmove', manualScroll, { passive: true });
 feed.addEventListener('wheel', manualScroll, { passive: true });
@@ -402,7 +589,7 @@ window.addEventListener('keydown', e => {
   }
   try { await load(); }
   catch (e) {
-    emptyEl.innerHTML = 'Could not reach the photo library.<br><small>' + String(e.message).replace(/</g, '&lt;') + '</small>';
+    emptyEl.innerHTML = t('libError') + '<br><small>' + String(e.message).replace(/</g, '&lt;') + '</small>';
     emptyEl.style.display = 'flex';
   }
 })();
