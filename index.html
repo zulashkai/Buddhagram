@@ -61,10 +61,9 @@
   #guide section { background: #161616; border-radius: 16px; padding: 20px; }
   #guide figure { margin: 0; }
   #guide figure svg { display: block; width: 100%; max-width: 340px; margin: 0 auto; }
-  #guide figure svg.app { width: 64px; margin: 0 auto; }
   #guide .arrow { text-align: center; color: #ffd54a; font-size: 24px; line-height: 1; margin: 8px 0 10px; }
   /* iPhone pictures sit on the left side */
-  #iphone figure svg, #iphone figure svg.app { margin: 0 auto 0 0; }
+  #iphone figure svg { margin: 0 auto 0 0; }
   #iphone .arrow { text-align: left; padding-left: 24px; }
   #autoBtn span { float: right; color: #aaa; }
 </style>
@@ -87,11 +86,6 @@
   <div class="inner">
     <button class="back" id="guideBack">← Back to photos</button>
     <section id="iphone">
-        <figure><svg class="app" viewBox="0 0 64 64" role="img" aria-label="Safari">
-  <circle cx="32" cy="32" r="30" fill="#fff"/><circle cx="32" cy="32" r="27" fill="#1c8df5"/>
-  <g transform="rotate(45 32 32)"><polygon points="32,11 38,32 26,32" fill="#ff3b30"/><polygon points="32,53 38,32 26,32" fill="#fff"/></g>
-</svg></figure>
-        <div class="arrow">↓</div>
         <figure><svg viewBox="0 0 320 64" role="img" aria-label="Safari address bar with the menu button on the left, circled">
   <rect x="0" y="8" width="320" height="48" rx="24" fill="#2c2c2e"/>
   <circle cx="34" cy="32" r="17" fill="#3a3a3c"/>
@@ -113,24 +107,8 @@
   <g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="270" y="16" width="24" height="24" rx="6"/><path d="M282 22v12M276 28h12"/></g>
   <rect x="2" y="2" width="316" height="52" rx="13" fill="none" stroke="#ffd54a" stroke-width="3"/>
 </svg></figure>
-        <div class="arrow">↓</div>
-        <figure><svg viewBox="0 0 320 56" role="img" aria-label="Top of the Add to Home Screen sheet with the Add button circled">
-  <rect width="320" height="56" rx="14" fill="#2c2c2e"/>
-  <text x="18" y="33" fill="#aaa" font-size="15" font-family="-apple-system, Roboto, 'Segoe UI', sans-serif">Cancel</text>
-  <text x="140" y="33" fill="#ddd" font-size="13" text-anchor="middle" font-family="-apple-system, Roboto, 'Segoe UI', sans-serif">Add to Home Screen</text>
-  <rect x="252" y="12" width="56" height="32" rx="16" fill="#0a84ff"/>
-  <text x="280" y="34" fill="#fff" font-size="16" font-weight="700" text-anchor="middle" font-family="-apple-system, Roboto, 'Segoe UI', sans-serif">Add</text>
-  <rect x="248" y="8" width="64" height="40" rx="20" fill="none" stroke="#ffd54a" stroke-width="3"/>
-</svg></figure>
     </section>
     <section id="android">
-        <figure><svg class="app" viewBox="0 0 64 64" role="img" aria-label="Chrome">
-  <path d="M32 32 L6.02 17 A30 30 0 0 1 57.98 17 Z" fill="#ea4335"/>
-  <path d="M32 32 L57.98 17 A30 30 0 0 1 32 62 Z" fill="#fbbc04"/>
-  <path d="M32 32 L32 62 A30 30 0 0 1 6.02 17 Z" fill="#34a853"/>
-  <circle cx="32" cy="32" r="14.5" fill="#fff"/><circle cx="32" cy="32" r="11" fill="#4285f4"/>
-</svg></figure>
-        <div class="arrow">↓</div>
         <figure><svg viewBox="0 0 320 64" role="img" aria-label="Chrome address bar with the three dots button circled">
   <rect x="0" y="8" width="320" height="48" rx="24" fill="#2c2c2e"/>
   <text x="24" y="38" fill="#bbb" font-size="15" font-family="-apple-system, Roboto, 'Segoe UI', sans-serif">buddhagram</text>
@@ -143,14 +121,6 @@
   <g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="12" width="20" height="32" rx="4"/><path d="M30 22v12M24 28h12"/></g>
   <text x="58" y="35" fill="#fff" font-size="18" font-family="-apple-system, Roboto, 'Segoe UI', sans-serif">Add to Home screen</text>
   <rect x="2" y="2" width="316" height="52" rx="13" fill="none" stroke="#ffd54a" stroke-width="3"/>
-</svg></figure>
-        <div class="arrow">↓</div>
-        <figure><svg viewBox="0 0 320 84" role="img" aria-label="Chrome dialog with the Add button circled">
-  <rect width="320" height="84" rx="16" fill="#2c2c2e"/>
-  <text x="20" y="32" fill="#fff" font-size="17" font-family="-apple-system, Roboto, 'Segoe UI', sans-serif">Add to Home screen</text>
-  <text x="190" y="67" fill="#8ab4f8" font-size="16" text-anchor="middle" font-family="-apple-system, Roboto, 'Segoe UI', sans-serif">Cancel</text>
-  <text x="272" y="67" fill="#8ab4f8" font-size="16" font-weight="700" text-anchor="middle" font-family="-apple-system, Roboto, 'Segoe UI', sans-serif">Add</text>
-  <rect x="246" y="48" width="52" height="28" rx="14" fill="none" stroke="#ffd54a" stroke-width="3"/>
 </svg></figure>
     </section>
   </div>
@@ -405,8 +375,18 @@ autoBtn.addEventListener('click', () => {
   closeMenu();
   toast(autoTimer ? 'Autoscroll on' : 'Autoscroll off', 1800);
 });
-// If you scroll by hand, wait a full 4 seconds before the next automatic change
-['touchstart', 'wheel', 'keydown'].forEach(ev => window.addEventListener(ev, () => { if (autoTimer) startAuto(); }, { passive: true }));
+// Scrolling by hand (finger, mouse wheel or keyboard) switches autoscroll off
+function manualScroll() {
+  if (!autoTimer) return;
+  stopAuto();
+  autoBtn.querySelector('span').textContent = 'off';
+  toast('Autoscroll off', 1800);
+}
+feed.addEventListener('touchmove', manualScroll, { passive: true });
+feed.addEventListener('wheel', manualScroll, { passive: true });
+window.addEventListener('keydown', e => {
+  if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) manualScroll();
+});
 
 // ---------- Start ----------
 (async () => {
