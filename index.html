@@ -3,12 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Photo Feed</title>
+<title>Buddhagram</title>
+<meta name="apple-mobile-web-app-title" content="Buddhagram">
+<meta name="application-name" content="Buddhagram">
 <meta name="theme-color" content="#000000">
 <link rel="icon" type="image/png" href="icon-512.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <!-- Link preview when shared (replace YOUR-USERNAME and YOUR-REPO with your own) -->
-<meta property="og:title" content="Photo Feed">
+<meta property="og:title" content="Buddhagram">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://YOUR-USERNAME.github.io/YOUR-REPO/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -91,6 +93,7 @@ let photos = [];      // [{id, path, url}] from the shared library
 let base = [];        // one "set" of slides (photos repeated if the library is tiny)
 let currentId = null;
 let jumping = false;
+let busy = false;     // true while uploading/deleting, so auto-refresh stays out of the way
 
 // ---------- Small helpers ----------
 let toastTimer;
@@ -237,6 +240,7 @@ fileInput.addEventListener('change', async () => {
   fileInput.value = '';
   closeMenu();
   if (!files.length) return;
+  busy = true;
   let added = 0, dups = 0, failed = 0, firstId = null, lastErr = '';
   for (let i = 0; i < files.length; i++) {
     toast(`Uploading ${i + 1} of ${files.length}…`, 0);
@@ -258,6 +262,7 @@ fileInput.addEventListener('change', async () => {
   if (failed) parts.push(`${failed} failed (${lastErr})`);
   toast(parts.join(' · ') || 'Nothing to upload', failed ? 15000 : 3500);
   try { await load(firstId); } catch (e) {}
+  busy = false;
 });
 
 // ---------- Delete (removes it for everyone) ----------
@@ -266,6 +271,7 @@ deleteBtn.addEventListener('click', async () => {
   if (!p) return;
   if (!confirm('Delete this photo for everyone?')) return;
   closeMenu();
+  busy = true;
   const i = photos.indexOf(p);
   const next = photos[i + 1] || photos[i - 1];
   try {
@@ -273,6 +279,7 @@ deleteBtn.addEventListener('click', async () => {
     await storageDelete(p.path);
     await load(next ? next.id : null);
   } catch (e) { toast('Could not delete the photo (' + e.message + ')', 10000); }
+  finally { busy = false; }
 });
 
 // ---------- Menu ----------
@@ -294,6 +301,20 @@ document.addEventListener('click', e => { if (!menu.contains(e.target)) closeMen
     emptyEl.style.display = 'flex';
   }
 })();
+
+// ---------- Auto-refresh: pick up photos added or deleted by other people ----------
+async function refresh() {
+  if (busy || document.hidden || !configured) return;
+  try {
+    const list = await listPhotos();
+    if (list.map(p => p.id).join() === photos.map(p => p.id).join()) return;   // nothing changed
+    photos = list;
+    render();
+    goTo(photos.some(p => p.id === currentId) ? currentId : (photos[0] && photos[0].id));
+  } catch (e) { /* try again next time */ }
+}
+setInterval(refresh, 45000);                                              // every 45 seconds
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });  // when you come back to the page
 </script>
 </body>
 </html>
