@@ -67,8 +67,9 @@
   /* iPhone pictures sit on the left side */
   #iphone figure svg { margin: 0 auto 0 0; }
   #iphone .arrow { text-align: left; padding-left: 24px; }
-  #autoBtn { display: flex; justify-content: space-between; align-items: center; gap: 40px; }
-  #autoBtn .state { flex: none; }
+  /* '#menu #autoBtn' is more specific than '#menu button', so the flex layout really applies */
+  #menu #autoBtn { display: flex; justify-content: space-between; align-items: center; gap: 40px; }
+  #menu #autoBtn .state { flex: none; margin-left: 40px; }
   #menu { max-width: calc(100vw - 24px); }
 
   /* First-upload notice */
