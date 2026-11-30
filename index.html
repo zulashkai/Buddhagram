@@ -23,6 +23,7 @@
 
   #feed { height: 100dvh; overflow-y: scroll; scroll-snap-type: y mandatory;
     overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  #feed { touch-action: manipulation; }   /* no zoom on double-tap */
   #feed::-webkit-scrollbar { display: none; }
   .photo { height: 100dvh; scroll-snap-align: start; scroll-snap-stop: always;
     display: flex; align-items: center; justify-content: center; background: #111; }
@@ -76,6 +77,20 @@
   #rules { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.78); display: none;
     align-items: center; justify-content: center; padding: 24px; }
   #rules.open { display: flex; }
+  #menu .admin-only { display: none; }
+  body.admin #menu .admin-only { display: block; }
+  #pw { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.78); display: none;
+    align-items: center; justify-content: center; padding: 24px; }
+  #pw.open { display: flex; }
+  #pw .card { background: #1c1c1e; border-radius: 18px; padding: 22px; max-width: 420px; width: 100%; }
+  #pw h2 { font-size: 20px; margin-bottom: 14px; }
+  #pw input { width: 100%; padding: 12px 14px; border: 0; border-radius: 12px; background: #2c2c2e;
+    color: #fff; font-size: 16px; outline: none; }
+  #pwErr { color: #ff6b6b; font-size: 14px; min-height: 20px; margin: 8px 0 12px; }
+  #pw .btns { display: flex; gap: 10px; justify-content: flex-end; }
+  #pw button { border: 0; border-radius: 22px; padding: 11px 18px; font-size: 16px; cursor: pointer;
+    background: rgba(255,255,255,.12); color: #fff; }
+  #pw button.yes { background: #ffd54a; color: #000; font-weight: 600; }
   #rules .card { background: #1c1c1e; border-radius: 18px; padding: 22px; max-width: 420px; width: 100%; }
   #rules h2 { font-size: 20px; margin-bottom: 12px; }
   #rules p { font-size: 16px; line-height: 1.55; color: #ddd; margin-bottom: 20px; }
@@ -95,6 +110,8 @@
   <button id="autoBtn" role="switch" aria-checked="false"><span data-i18n="autoscroll">Autoscroll</span><span class="state" data-i18n="off">OFF</span></button>
   <button id="addIconBtn" data-i18n="addIcon">Add icon</button>
   <button id="deleteBtn" class="danger" data-i18n="delete">Delete current photo</button>
+  <button id="adminDelBtn" class="danger admin-only" data-i18n="adminDelete">Delete for everyone</button>
+  <button id="adminExitBtn" class="admin-only" data-i18n="adminExit">Exit admin mode</button>
 </div>
 
 <div id="feed"></div>
@@ -144,6 +161,17 @@
     </section>
   </div>
 </div>
+<div id="pw" role="dialog" aria-modal="true">
+  <div class="card">
+    <h2 data-i18n="pwTitle">Admin mode</h2>
+    <input id="pwInput" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <div id="pwErr"></div>
+    <div class="btns">
+      <button id="pwNo" data-i18n="cancel">Cancel</button>
+      <button id="pwOk" class="yes" data-i18n="ok">OK</button>
+    </div>
+  </div>
+</div>
 <div id="rules" role="dialog" aria-modal="true">
   <div class="card">
     <h2 data-i18n="rulesTitle">Before you upload</h2>
@@ -184,6 +212,18 @@ let base = [];        // one "set" of slides (photos repeated if the library is 
 let currentId = null;
 let busy = false;     // true while uploading/deleting, so auto-refresh stays out of the way
 
+// Photos this person deleted "for me": remembered on this device, so they stay hidden after updates too
+const HIDE_KEY = 'buddhagram-hidden';
+let hidden = new Set();
+try { hidden = new Set(JSON.parse(localStorage.getItem(HIDE_KEY) || '[]')); } catch (e) {}
+function saveHidden() { try { localStorage.setItem(HIDE_KEY, JSON.stringify([...hidden])); } catch (e) {} }
+
+// Admin mode: opened by double-tapping the lower-left corner of the app-icon photo
+const ICON_HASH = '554a2d43efe14e37c2074e9893ca326b8d72e8440d958dde31ab7c5a99115a7d';     // fingerprint of the icon photo (the original file that was uploaded)
+let iconIds = new Set();    // library photos that match the icon photo
+let adminAnywhere = false;  // true if the icon photo is not in the library: then any photo's corner works
+let adminMode = false;
+
 // ---------- Language: Portuguese, Spanish and French follow the phone's language; everything else is English ----------
 const TXT = {
  "en": {
@@ -193,7 +233,7 @@ const TXT = {
   "off": "OFF",
   "addIcon": "Add icon",
   "delete": "Delete current photo",
-  "confirmDelete": "Delete this photo for everyone?",
+  "confirmDelete": "Delete this photo for everyone? This cannot be undone.",
   "noPhotos": "No photos yet.<br>Open the menu (top right) and tap “Upload photos”.",
   "libError": "Could not reach the photo library.",
   "uploading": "Uploading {i} of {n}…",
@@ -213,7 +253,17 @@ const TXT = {
   "rulesTitle": "Before you upload",
   "rulesText": "The photos you upload will be shared with everyone using this app. This app is limited to photos of enlightened teachers who taught at Chanteloube, including lineage teachers and consorts. No photos of students, stupas, paintings or statues. Please select your dearest photos rather than uploading everything you have. The ability for everyone to add and delete photos will last for a limited time only.",
   "cancel": "Cancel",
-  "rulesOk": "I understand"
+  "rulesOk": "I understand",
+  "confirmHide": "Delete this photo for you only? Other people will still see it.",
+  "adminDelete": "Delete for everyone",
+  "adminExit": "Exit admin mode",
+  "pwTitle": "Admin mode",
+  "pwPlaceholder": "Password",
+  "pwWrong": "Wrong password",
+  "adminToastOn": "Admin mode on",
+  "adminToastOff": "Admin mode off",
+  "ok": "OK",
+  "deleteMe": "Delete for me"
  },
  "pt": {
   "upload": "Enviar fotos",
@@ -222,7 +272,7 @@ const TXT = {
   "off": "OFF",
   "addIcon": "Adicionar ícone",
   "delete": "Apagar a foto atual",
-  "confirmDelete": "Apagar esta foto para todos?",
+  "confirmDelete": "Apagar esta foto para todos? Isso não pode ser desfeito.",
   "noPhotos": "Ainda não há fotos.<br>Abra o menu (canto superior direito) e toque em “Enviar fotos”.",
   "libError": "Não foi possível acessar a biblioteca de fotos.",
   "uploading": "Enviando {i} de {n}…",
@@ -242,7 +292,17 @@ const TXT = {
   "rulesTitle": "Antes de enviar",
   "rulesText": "As fotos que você enviar serão compartilhadas com todos que usam este app. Este app é limitado a fotos de mestres iluminados que ensinaram em Chanteloube, incluindo mestres da linhagem e consortes. Sem fotos de alunos, estupas, pinturas ou estátuas. Por favor, escolha as suas fotos mais queridas em vez de enviar tudo o que você tem. A possibilidade de todos adicionarem e apagarem fotos durará apenas por um tempo limitado.",
   "cancel": "Cancelar",
-  "rulesOk": "Entendi"
+  "rulesOk": "Entendi",
+  "confirmHide": "Apagar esta foto só para você? As outras pessoas continuarão vendo.",
+  "adminDelete": "Apagar para todos",
+  "adminExit": "Sair do modo admin",
+  "pwTitle": "Modo admin",
+  "pwPlaceholder": "Senha",
+  "pwWrong": "Senha incorreta",
+  "adminToastOn": "Modo admin ativado",
+  "adminToastOff": "Modo admin desativado",
+  "ok": "OK",
+  "deleteMe": "Apagar só para mim"
  },
  "es": {
   "upload": "Subir fotos",
@@ -251,7 +311,7 @@ const TXT = {
   "off": "OFF",
   "addIcon": "Añadir icono",
   "delete": "Eliminar la foto actual",
-  "confirmDelete": "¿Eliminar esta foto para todos?",
+  "confirmDelete": "¿Eliminar esta foto para todos? No se puede deshacer.",
   "noPhotos": "Aún no hay fotos.<br>Abre el menú (arriba a la derecha) y toca «Subir fotos».",
   "libError": "No se pudo acceder a la biblioteca de fotos.",
   "uploading": "Subiendo {i} de {n}…",
@@ -271,7 +331,17 @@ const TXT = {
   "rulesTitle": "Antes de subir fotos",
   "rulesText": "Las fotos que subas se compartirán con todas las personas que usen esta app. Esta app se limita a fotos de maestros iluminados que enseñaron en Chanteloube, incluidos los maestros del linaje y consortes. Nada de fotos de estudiantes, estupas, pinturas ni estatuas. Por favor, elige tus fotos más queridas en lugar de subir todo lo que tengas. La posibilidad de que todos añadan y eliminen fotos durará solo un tiempo limitado.",
   "cancel": "Cancelar",
-  "rulesOk": "Entendido"
+  "rulesOk": "Entendido",
+  "confirmHide": "¿Eliminar esta foto solo para ti? Las demás personas seguirán viéndola.",
+  "adminDelete": "Eliminar para todos",
+  "adminExit": "Salir del modo admin",
+  "pwTitle": "Modo administrador",
+  "pwPlaceholder": "Contraseña",
+  "pwWrong": "Contraseña incorrecta",
+  "adminToastOn": "Modo admin activado",
+  "adminToastOff": "Modo admin desactivado",
+  "ok": "OK",
+  "deleteMe": "Eliminar solo para mí"
  },
  "fr": {
   "upload": "Ajouter des photos",
@@ -280,7 +350,7 @@ const TXT = {
   "off": "OFF",
   "addIcon": "Ajouter l’icône",
   "delete": "Supprimer la photo actuelle",
-  "confirmDelete": "Supprimer cette photo pour tout le monde ?",
+  "confirmDelete": "Supprimer cette photo pour tout le monde ? Cette action est irréversible.",
   "noPhotos": "Pas encore de photos.<br>Ouvrez le menu (en haut à droite) et touchez « Ajouter des photos ».",
   "libError": "Impossible d’accéder à la bibliothèque de photos.",
   "uploading": "Envoi {i} sur {n}…",
@@ -300,7 +370,17 @@ const TXT = {
   "rulesTitle": "Avant d’ajouter des photos",
   "rulesText": "Les photos que vous ajoutez seront partagées avec tous les utilisateurs de cette application. Cette application est réservée aux photos de maîtres éveillés ayant enseigné à Chanteloube, y compris les maîtres de la lignée et les consorts. Pas de photos d’élèves, de stupas, de peintures ou de statues. Merci de choisir vos photos les plus précieuses plutôt que d’ajouter tout ce que vous avez. La possibilité pour tous d’ajouter et de supprimer des photos ne sera disponible que pendant une durée limitée.",
   "cancel": "Annuler",
-  "rulesOk": "J’ai compris"
+  "rulesOk": "J’ai compris",
+  "confirmHide": "Supprimer cette photo pour vous seulement ? Les autres personnes la verront toujours.",
+  "adminDelete": "Supprimer pour tous",
+  "adminExit": "Quitter le mode admin",
+  "pwTitle": "Mode administrateur",
+  "pwPlaceholder": "Mot de passe",
+  "pwWrong": "Mot de passe incorrect",
+  "adminToastOn": "Mode admin activé",
+  "adminToastOff": "Mode admin désactivé",
+  "ok": "OK",
+  "deleteMe": "Supprimer pour moi"
  }
 };
 const PTPT = {
@@ -310,7 +390,8 @@ const PTPT = {
  "iosHome": "Adicionar ao ecrã principal",
  "andHome": "Adicionar ao ecrã principal",
  "uploading": "A enviar {i} de {n}…",
- "rulesText": "As fotos que enviar serão partilhadas com todos os que usam esta aplicação. Esta aplicação está limitada a fotos de mestres iluminados que ensinaram em Chanteloube, incluindo mestres da linhagem e consortes. Sem fotos de alunos, estupas, pinturas ou estátuas. Por favor, escolha as suas fotos mais queridas em vez de enviar tudo o que tem. A possibilidade de todos adicionarem e apagarem fotos durará apenas por um tempo limitado."
+ "rulesText": "As fotos que enviar serão partilhadas com todos os que usam esta aplicação. Esta aplicação está limitada a fotos de mestres iluminados que ensinaram em Chanteloube, incluindo mestres da linhagem e consortes. Sem fotos de alunos, estupas, pinturas ou estátuas. Por favor, escolha as suas fotos mais queridas em vez de enviar tudo o que tem. A possibilidade de todos adicionarem e apagarem fotos durará apenas por um tempo limitado.",
+ "confirmHide": "Apagar esta foto só para si? As outras pessoas continuarão a vê-la."
 };
 const langTag = String((navigator.languages && navigator.languages[0]) || navigator.language || 'en').toLowerCase();
 const LANG = langTag.startsWith('pt') ? 'pt' : langTag.startsWith('es') ? 'es' : langTag.startsWith('fr') ? 'fr' : 'en';
@@ -323,6 +404,7 @@ function t(key, vars) {
 }
 function applyLang() {
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.getElementById('pwInput').placeholder = t('pwPlaceholder');
 }
 applyLang();
 
@@ -361,13 +443,16 @@ async function httpError(r, what) {
   return new Error(`${what}: HTTP ${r.status} ${detail}`.trim());
 }
 async function listPhotos() {
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/photos?select=id,path&order=id.asc`, { headers: AUTH });
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/photos?select=id,path,hash&order=id.asc`, { headers: AUTH });
   if (!r.ok) {
     let detail = '';
     try { detail = (await r.json()).message || ''; } catch (e) {}
     throw new Error(`HTTP ${r.status} ${detail}`.trim());
   }
-  return (await r.json()).map(p => ({ ...p, url: publicUrl(p.path) }));
+  const rows = await r.json();
+  iconIds = new Set(rows.filter(p => p.hash === ICON_HASH).map(p => p.id));
+  adminAnywhere = iconIds.size === 0;
+  return rows.filter(p => !hidden.has(p.id)).map(p => ({ id: p.id, path: p.path, url: publicUrl(p.path) }));
 }
 async function hashExists(hash) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/photos?select=id&hash=eq.${hash}`, { headers: AUTH });
@@ -499,22 +584,24 @@ fileInput.addEventListener('change', async () => {
   busy = false;
 });
 
-// ---------- Delete (removes it for everyone) ----------
-deleteBtn.addEventListener('click', async () => {
+// ---------- Delete: only for you (hidden on this device); admins can also delete for everyone ----------
+async function removeCurrent(forEveryone) {
   const p = photos.find(x => x.id === currentId);
   if (!p) return;
-  if (!confirm(t('confirmDelete'))) return;
+  if (!confirm(t(forEveryone ? 'confirmDelete' : 'confirmHide'))) return;
   closeMenu();
   busy = true;
   const i = photos.indexOf(p);
   const next = photos[i + 1] || photos[i - 1];
   try {
-    await deleteRow(p.id);
-    await storageDelete(p.path);
+    if (forEveryone) { await deleteRow(p.id); await storageDelete(p.path); }
+    else { hidden.add(p.id); saveHidden(); }
     await load(next ? next.id : null);
   } catch (e) { toast(t('deleteFail') + ' (' + e.message + ')', 10000); }
   finally { busy = false; }
-});
+}
+deleteBtn.addEventListener('click', () => removeCurrent(false));
+document.getElementById('adminDelBtn').addEventListener('click', () => removeCurrent(true));
 
 // ---------- "Add icon" instructions page ----------
 const guide = document.getElementById('guide');
@@ -530,6 +617,43 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeGuide()
 function closeMenu() { menu.classList.remove('open'); }
 menuBtn.addEventListener('click', e => { e.stopPropagation(); menu.classList.toggle('open'); });
 document.addEventListener('click', e => { if (!menu.contains(e.target)) closeMenu(); });
+
+// ---------- Admin mode (double-tap the lower-left corner of the icon photo, then the password) ----------
+const ADMIN_PASSWORD = 'god';
+const pwEl = document.getElementById('pw'), pwInput = document.getElementById('pwInput'), pwErr = document.getElementById('pwErr');
+function setAdmin(on) {
+  adminMode = on;
+  document.body.classList.toggle('admin', on);
+  deleteBtn.textContent = t(on ? 'deleteMe' : 'delete');   // admin sees: Delete for me / Delete for everyone
+  toast(t(on ? 'adminToastOn' : 'adminToastOff'), 1800);
+}
+function openPw() {
+  closeMenu(); pwInput.value = ''; pwErr.textContent = '';
+  pwEl.classList.add('open');
+  setTimeout(() => pwInput.focus(), 50);
+}
+function submitPw() {
+  if (pwInput.value.trim().toLowerCase() === ADMIN_PASSWORD) { pwEl.classList.remove('open'); setAdmin(true); }
+  else { pwErr.textContent = t('pwWrong'); pwInput.select(); }
+}
+document.getElementById('pwOk').addEventListener('click', submitPw);
+document.getElementById('pwNo').addEventListener('click', () => pwEl.classList.remove('open'));
+pwInput.addEventListener('keydown', e => { if (e.key === 'Enter') submitPw(); });
+document.getElementById('adminExitBtn').addEventListener('click', () => { closeMenu(); setAdmin(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') pwEl.classList.remove('open'); });
+
+let lastTap = 0;
+feed.addEventListener('click', e => {
+  if (adminMode) return;
+  const sec = e.target.closest('.photo');
+  if (!sec || !(adminAnywhere || iconIds.has(Number(sec.dataset.id)))) { lastTap = 0; return; }
+  const r = sec.querySelector('img').getBoundingClientRect();           // the photo as drawn on screen
+  const inCorner = e.clientX >= r.left && e.clientX <= r.left + Math.max(70, r.width * 0.22) &&
+                   e.clientY <= r.bottom && e.clientY >= r.bottom - Math.max(70, r.height * 0.16);
+  const now = Date.now();
+  if (inCorner && lastTap && now - lastTap < 450) { lastTap = 0; openPw(); }
+  else lastTap = inCorner ? now : 0;
+});
 
 // ---------- First-upload notice (shown once per device) ----------
 const RULES_KEY = 'buddhagram-rules-accepted';
@@ -555,7 +679,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') rulesEl.clas
 const autoBtn = document.getElementById('autoBtn');
 let autoTimer = null;
 function autoStep() {
-  if (busy || document.hidden || !base.length || guide.classList.contains('open') || menu.classList.contains('open')) return;
+  if (busy || document.hidden || !base.length || guide.classList.contains('open') || menu.classList.contains('open') || pwEl.classList.contains('open') || rulesEl.classList.contains('open')) return;
   feed.scrollBy({ top: feed.clientHeight, behavior: 'smooth' });
 }
 function setAutoUI() {
