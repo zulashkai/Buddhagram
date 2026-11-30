@@ -219,9 +219,13 @@ try { hidden = new Set(JSON.parse(localStorage.getItem(HIDE_KEY) || '[]')); } ca
 function saveHidden() { try { localStorage.setItem(HIDE_KEY, JSON.stringify([...hidden])); } catch (e) {} }
 
 // Admin mode: opened by double-tapping the lower-left corner of the app-icon photo
-const ICON_HASH = '554a2d43efe14e37c2074e9893ca326b8d72e8440d958dde31ab7c5a99115a7d';     // fingerprint of the icon photo (the original file that was uploaded)
-let iconIds = new Set();    // library photos that match the icon photo
-let adminAnywhere = false;  // true if the icon photo is not in the library: then any photo's corner works
+// The secret photo is recognised by how it looks (a small visual fingerprint), so any copy of it matches
+const ICON_DHASHES = [
+  '0011000101111000011010001111100111110101110011011010111110111101',   // the photo itself
+  '0011000101111000011010001111100111010101110011111011111111111010'    // the same photo inside a screenshot
+];
+const DHASH_MAX = 14;       // how different a picture may be and still count as the same photo (other pictures score 24+)
+const iconCache = new Map();  // photo id -> true / false / null (null = could not be checked)
 let adminMode = false;
 
 // ---------- Language: Portuguese, Spanish and French follow the phone's language; everything else is English ----------
@@ -443,15 +447,13 @@ async function httpError(r, what) {
   return new Error(`${what}: HTTP ${r.status} ${detail}`.trim());
 }
 async function listPhotos() {
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/photos?select=id,path,hash&order=id.asc`, { headers: AUTH });
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/photos?select=id,path&order=id.asc`, { headers: AUTH });
   if (!r.ok) {
     let detail = '';
     try { detail = (await r.json()).message || ''; } catch (e) {}
     throw new Error(`HTTP ${r.status} ${detail}`.trim());
   }
   const rows = await r.json();
-  iconIds = new Set(rows.filter(p => p.hash === ICON_HASH).map(p => p.id));
-  adminAnywhere = iconIds.size === 0;
   return rows.filter(p => !hidden.has(p.id)).map(p => ({ id: p.id, path: p.path, url: publicUrl(p.path) }));
 }
 async function hashExists(hash) {
@@ -642,16 +644,56 @@ pwInput.addEventListener('keydown', e => { if (e.key === 'Enter') submitPw(); })
 document.getElementById('adminExitBtn').addEventListener('click', () => { closeMenu(); setAdmin(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') pwEl.classList.remove('open'); });
 
+async function dHashOf(url) {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('image failed')); img.src = url; });
+  let src = img, w = img.naturalWidth, h = img.naturalHeight;
+  while (w > 144 || h > 128) {               // halve step by step: keeps the shrink smooth in every browser
+    const nw = Math.max(72, Math.ceil(w / 2)), nh = Math.max(64, Math.ceil(h / 2));
+    const c = document.createElement('canvas'); c.width = nw; c.height = nh;
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, nw, nh);
+    src = c; w = nw; h = nh;
+  }
+  const c = document.createElement('canvas'); c.width = 72; c.height = 64;
+  const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(src, 0, 0, 72, 64);
+  const d = ctx.getImageData(0, 0, 72, 64).data;        // fails if the picture is not readable
+  const g = new Array(72).fill(0);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 72; x++) {
+    const i = (y * 72 + x) * 4;
+    g[(y >> 3) * 9 + (x >> 3)] += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  }
+  let bits = '';
+  for (let r = 0; r < 8; r++) for (let k = 0; k < 8; k++) bits += g[r * 9 + k] > g[r * 9 + k + 1] ? '1' : '0';
+  return bits;
+}
+const hamming = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
+async function isIconPhoto(p) {
+  if (iconCache.has(p.id)) return iconCache.get(p.id);
+  let result = null;
+  try {
+    const bits = await dHashOf(p.url);
+    result = ICON_DHASHES.some(h => hamming(bits, h) <= DHASH_MAX);
+  } catch (e) { result = null; }
+  iconCache.set(p.id, result);
+  return result;
+}
+
 let lastTap = 0;
 feed.addEventListener('click', e => {
   if (adminMode) return;
   const sec = e.target.closest('.photo');
-  if (!sec || !(adminAnywhere || iconIds.has(Number(sec.dataset.id)))) { lastTap = 0; return; }
+  if (!sec) { lastTap = 0; return; }
   const r = sec.querySelector('img').getBoundingClientRect();           // the photo as drawn on screen
   const inCorner = e.clientX >= r.left && e.clientX <= r.left + Math.max(70, r.width * 0.22) &&
                    e.clientY <= r.bottom && e.clientY >= r.bottom - Math.max(70, r.height * 0.16);
   const now = Date.now();
-  if (inCorner && lastTap && now - lastTap < 450) { lastTap = 0; openPw(); }
+  if (inCorner && lastTap && now - lastTap < 450) {
+    lastTap = 0;
+    const p = photos.find(x => x.id === Number(sec.dataset.id));
+    // false = a different photo: nothing happens. null = the picture could not be checked: allow, so you are never locked out
+    if (p) isIconPhoto(p).then(ok => { if (ok !== false) openPw(); });
+  }
   else lastTap = inCorner ? now : 0;
 });
 
