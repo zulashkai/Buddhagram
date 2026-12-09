@@ -67,9 +67,17 @@
   /* iPhone pictures sit on the left side */
   #iphone figure svg { margin: 0 auto 0 0; }
   #iphone .arrow { text-align: left; padding-left: 24px; }
-  /* '#menu #autoBtn' is more specific than '#menu button', so the flex layout really applies */
-  #menu #autoBtn { display: flex; justify-content: space-between; align-items: center; gap: 40px; }
-  #menu #autoBtn .state { flex: none; margin-left: 40px; }
+  /* Menu items with an ON/OFF word on the right */
+  #menu .toggle { display: flex; justify-content: space-between; align-items: center; gap: 40px; }
+  #menu .toggle .state { flex: none; margin-left: 40px; }
+
+  /* Batch hide: Hide / Show button on each photo, hidden photos are dimmed */
+  .photo { position: relative; }
+  .photo.is-hidden img { opacity: .35; }
+  .hidebtn { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 68px); z-index: 2;
+    border: 0; border-radius: 22px; padding: 10px 18px; font-size: 16px; font-weight: 600; cursor: pointer;
+    background: rgba(0,0,0,.6); color: #fff; backdrop-filter: blur(8px); }
+  .hidebtn.show { background: #ffd54a; color: #000; }
   #menu { max-width: calc(100vw - 24px); }
 
   /* First-upload notice */
@@ -106,7 +114,9 @@
   <label id="uploadLabel"><span data-i18n="upload">Upload photos</span>
     <input id="fileInput" type="file" accept="image/*" multiple hidden>
   </label>
-  <button id="autoBtn" role="switch" aria-checked="false"><span data-i18n="autoscroll">Autoscroll</span><span class="state" data-i18n="off">OFF</span></button>
+  <button id="autoBtn" class="toggle" role="switch" aria-checked="false"><span data-i18n="autoscroll">Autoscroll</span><span class="state" data-i18n="off">OFF</span></button>
+  <button id="shuffleBtn" class="toggle" role="switch" aria-checked="false"><span data-i18n="shuffle">Shuffle</span><span class="state" data-i18n="off">OFF</span></button>
+  <button id="batchBtn" class="toggle" role="switch" aria-checked="false"><span data-i18n="batchHide">Batch hide</span><span class="state" data-i18n="off">OFF</span></button>
   <button id="addIconBtn" data-i18n="addIcon">Add icon</button>
   <button id="deleteBtn" class="danger" data-i18n="delete">Delete current photo</button>
   <button id="adminDelBtn" class="danger admin-only" data-i18n="adminDelete">Delete for everyone</button>
@@ -208,7 +218,17 @@ const toastEl = document.getElementById('toast');
 
 let photos = [];      // [{id, path, url}] from the shared library
 let base = [];        // one "set" of slides (photos repeated if the library is tiny)
-let currentId = null;
+// Small helpers for remembering things on this device (kept between sessions)
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+const SHUFFLE_KEY = 'buddhagram-shuffle', CURRENT_KEY = 'buddhagram-current', ADMIN_KEY = 'buddhagram-admin';
+let currentId = Number(store.get(CURRENT_KEY)) || null;   // the photo you were on last time
+let shuffleOn = store.get(SHUFFLE_KEY) === '1';
+let batchMode = false;
+const shuffleKeys = new Map();   // random sort key per photo, stable during a session
 let busy = false;     // true while uploading/deleting, so auto-refresh stays out of the way
 
 // Photos this person deleted "for me": remembered on this device, so they stay hidden after updates too
@@ -235,7 +255,7 @@ const TXT = {
   "on": "ON",
   "off": "OFF",
   "addIcon": "Add icon",
-  "delete": "Delete current photo",
+  "delete": "Hide photo",
   "confirmDelete": "Delete this photo for everyone? This cannot be undone.",
   "noPhotos": "No photos yet.<br>Open the menu (top right) and tap “Upload photos”.",
   "libError": "Could not reach the photo library.",
@@ -257,7 +277,7 @@ const TXT = {
   "rulesText": "The photos you upload will be shared with everyone using this app. This app is limited to photos of enlightened teachers who taught at Chanteloube, including lineage teachers and consorts. No photos of students, stupas, paintings or statues. Please select your dearest photos rather than uploading everything you have. The ability for everyone to add and delete photos will last for a limited time only.",
   "cancel": "Cancel",
   "rulesOk": "I understand",
-  "confirmHide": "Delete this photo for you only? Other people will still see it.",
+  "confirmHide": "Hide this photo? Only you will stop seeing it.",
   "adminDelete": "Delete for everyone",
   "adminExit": "Exit admin mode",
   "pwTitle": "Admin mode",
@@ -266,7 +286,11 @@ const TXT = {
   "adminToastOn": "Admin mode on",
   "adminToastOff": "Admin mode off",
   "ok": "OK",
-  "deleteMe": "Delete for me"
+  "deleteMe": "Delete for me",
+  "shuffle": "Shuffle",
+  "batchHide": "Batch hide",
+  "hideBtn": "Hide",
+  "showBtn": "Show"
  },
  "pt": {
   "upload": "Enviar fotos",
@@ -274,7 +298,7 @@ const TXT = {
   "on": "ON",
   "off": "OFF",
   "addIcon": "Adicionar ícone",
-  "delete": "Apagar a foto atual",
+  "delete": "Ocultar foto",
   "confirmDelete": "Apagar esta foto para todos? Isso não pode ser desfeito.",
   "noPhotos": "Ainda não há fotos.<br>Abra o menu (canto superior direito) e toque em “Enviar fotos”.",
   "libError": "Não foi possível acessar a biblioteca de fotos.",
@@ -296,7 +320,7 @@ const TXT = {
   "rulesText": "As fotos que você enviar serão compartilhadas com todos que usam este app. Este app é limitado a fotos de mestres iluminados que ensinaram em Chanteloube, incluindo mestres da linhagem e consortes. Sem fotos de alunos, estupas, pinturas ou estátuas. Por favor, escolha as suas fotos mais queridas em vez de enviar tudo o que você tem. A possibilidade de todos adicionarem e apagarem fotos durará apenas por um tempo limitado.",
   "cancel": "Cancelar",
   "rulesOk": "Entendi",
-  "confirmHide": "Apagar esta foto só para você? As outras pessoas continuarão vendo.",
+  "confirmHide": "Ocultar esta foto? Só você deixará de vê-la.",
   "adminDelete": "Apagar para todos",
   "adminExit": "Sair do modo admin",
   "pwTitle": "Modo admin",
@@ -305,7 +329,11 @@ const TXT = {
   "adminToastOn": "Modo admin ativado",
   "adminToastOff": "Modo admin desativado",
   "ok": "OK",
-  "deleteMe": "Apagar só para mim"
+  "deleteMe": "Apagar só para mim",
+  "shuffle": "Aleatório",
+  "batchHide": "Ocultar em lote",
+  "hideBtn": "Ocultar",
+  "showBtn": "Mostrar"
  },
  "es": {
   "upload": "Subir fotos",
@@ -313,7 +341,7 @@ const TXT = {
   "on": "ON",
   "off": "OFF",
   "addIcon": "Añadir icono",
-  "delete": "Eliminar la foto actual",
+  "delete": "Ocultar foto",
   "confirmDelete": "¿Eliminar esta foto para todos? No se puede deshacer.",
   "noPhotos": "Aún no hay fotos.<br>Abre el menú (arriba a la derecha) y toca «Subir fotos».",
   "libError": "No se pudo acceder a la biblioteca de fotos.",
@@ -335,7 +363,7 @@ const TXT = {
   "rulesText": "Las fotos que subas se compartirán con todas las personas que usen esta app. Esta app se limita a fotos de maestros iluminados que enseñaron en Chanteloube, incluidos los maestros del linaje y consortes. Nada de fotos de estudiantes, estupas, pinturas ni estatuas. Por favor, elige tus fotos más queridas en lugar de subir todo lo que tengas. La posibilidad de que todos añadan y eliminen fotos durará solo un tiempo limitado.",
   "cancel": "Cancelar",
   "rulesOk": "Entendido",
-  "confirmHide": "¿Eliminar esta foto solo para ti? Las demás personas seguirán viéndola.",
+  "confirmHide": "¿Ocultar esta foto? Solo tú dejarás de verla.",
   "adminDelete": "Eliminar para todos",
   "adminExit": "Salir del modo admin",
   "pwTitle": "Modo administrador",
@@ -344,7 +372,11 @@ const TXT = {
   "adminToastOn": "Modo admin activado",
   "adminToastOff": "Modo admin desactivado",
   "ok": "OK",
-  "deleteMe": "Eliminar solo para mí"
+  "deleteMe": "Eliminar solo para mí",
+  "shuffle": "Aleatorio",
+  "batchHide": "Ocultar en lote",
+  "hideBtn": "Ocultar",
+  "showBtn": "Mostrar"
  },
  "fr": {
   "upload": "Ajouter des photos",
@@ -352,7 +384,7 @@ const TXT = {
   "on": "ON",
   "off": "OFF",
   "addIcon": "Ajouter l’icône",
-  "delete": "Supprimer la photo actuelle",
+  "delete": "Masquer la photo",
   "confirmDelete": "Supprimer cette photo pour tout le monde ? Cette action est irréversible.",
   "noPhotos": "Pas encore de photos.<br>Ouvrez le menu (en haut à droite) et touchez « Ajouter des photos ».",
   "libError": "Impossible d’accéder à la bibliothèque de photos.",
@@ -374,7 +406,7 @@ const TXT = {
   "rulesText": "Les photos que vous ajoutez seront partagées avec tous les utilisateurs de cette application. Cette application est réservée aux photos de maîtres éveillés ayant enseigné à Chanteloube, y compris les maîtres de la lignée et les consorts. Pas de photos d’élèves, de stupas, de peintures ou de statues. Merci de choisir vos photos les plus précieuses plutôt que d’ajouter tout ce que vous avez. La possibilité pour tous d’ajouter et de supprimer des photos ne sera disponible que pendant une durée limitée.",
   "cancel": "Annuler",
   "rulesOk": "J’ai compris",
-  "confirmHide": "Supprimer cette photo pour vous seulement ? Les autres personnes la verront toujours.",
+  "confirmHide": "Masquer cette photo ? Vous seul ne la verrez plus.",
   "adminDelete": "Supprimer pour tous",
   "adminExit": "Quitter le mode admin",
   "pwTitle": "Mode administrateur",
@@ -383,7 +415,11 @@ const TXT = {
   "adminToastOn": "Mode admin activé",
   "adminToastOff": "Mode admin désactivé",
   "ok": "OK",
-  "deleteMe": "Supprimer pour moi"
+  "deleteMe": "Supprimer pour moi",
+  "shuffle": "Aléatoire",
+  "batchHide": "Masquer en lot",
+  "hideBtn": "Masquer",
+  "showBtn": "Afficher"
  }
 };
 const PTPT = {
@@ -394,7 +430,7 @@ const PTPT = {
  "andHome": "Adicionar ao ecrã principal",
  "uploading": "A enviar {i} de {n}…",
  "rulesText": "As fotos que enviar serão partilhadas com todos os que usam esta aplicação. Esta aplicação está limitada a fotos de mestres iluminados que ensinaram em Chanteloube, incluindo mestres da linhagem e consortes. Sem fotos de alunos, estupas, pinturas ou estátuas. Por favor, escolha as suas fotos mais queridas em vez de enviar tudo o que tem. A possibilidade de todos adicionarem e apagarem fotos durará apenas por um tempo limitado.",
- "confirmHide": "Apagar esta foto só para si? As outras pessoas continuarão a vê-la."
+ "confirmHide": "Ocultar esta foto? Só você deixará de a ver."
 };
 const langTag = String((navigator.languages && navigator.languages[0]) || navigator.language || 'en').toLowerCase();
 const LANG = langTag.startsWith('pt') ? 'pt' : langTag.startsWith('es') ? 'es' : langTag.startsWith('fr') ? 'fr' : 'en';
@@ -453,7 +489,13 @@ async function listPhotos() {
     throw new Error(`HTTP ${r.status} ${detail}`.trim());
   }
   const rows = await r.json();
-  return rows.filter(p => !hidden.has(p.id)).map(p => ({ id: p.id, path: p.path, url: publicUrl(p.path) }));
+  const all = rows.map(p => ({ id: p.id, path: p.path, url: publicUrl(p.path) }));
+  const list = batchMode ? all : all.filter(p => !hidden.has(p.id));      // batch mode also shows the photos you hid
+  if (shuffleOn) {
+    list.forEach(p => { if (!shuffleKeys.has(p.id)) shuffleKeys.set(p.id, Math.random()); });
+    list.sort((a, b) => shuffleKeys.get(a.id) - shuffleKeys.get(b.id));
+  }
+  return list;
 }
 async function hashExists(hash) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/photos?select=id&hash=eq.${hash}`, { headers: AUTH });
@@ -485,7 +527,7 @@ async function deleteRow(id) {
 // The library is drawn 3 times in a row. When you scroll into the first or last copy,
 // the view silently jumps by exactly one copy, so scrolling never ends in either direction.
 const observer = new IntersectionObserver(entries => {
-  entries.forEach(e => { if (e.isIntersecting) currentId = Number(e.target.dataset.id); });
+  entries.forEach(e => { if (e.isIntersecting) { currentId = Number(e.target.dataset.id); store.set(CURRENT_KEY, currentId); } });
 }, { root: feed, threshold: 0.6 });
 
 function makeSlide(p) {
@@ -495,8 +537,26 @@ function makeSlide(p) {
   const img = document.createElement('img');
   img.src = p.url; img.alt = 'Photo'; img.loading = 'lazy'; img.decoding = 'async'; img.draggable = false;
   sec.appendChild(img);
+  if (batchMode) {
+    const b = document.createElement('button');
+    b.className = 'hidebtn';
+    b.addEventListener('click', ev => { ev.stopPropagation(); toggleHidden(p.id); });
+    sec.appendChild(b);
+  }
+  applyHiddenUI(sec);
   observer.observe(sec);
   return sec;
+}
+function applyHiddenUI(sec) {
+  const isHidden = hidden.has(Number(sec.dataset.id));
+  sec.classList.toggle('is-hidden', batchMode && isHidden);
+  const b = sec.querySelector('.hidebtn');
+  if (b) { b.textContent = t(isHidden ? 'showBtn' : 'hideBtn'); b.classList.toggle('show', isHidden); }
+}
+function toggleHidden(id) {
+  if (hidden.has(id)) hidden.delete(id); else hidden.add(id);
+  saveHidden();
+  document.querySelectorAll('.photo[data-id="' + id + '"]').forEach(applyHiddenUI);   // update every copy in the endless feed
 }
 
 function render() {
@@ -597,7 +657,7 @@ async function removeCurrent(forEveryone) {
   try {
     if (forEveryone) { await deleteRow(p.id); await storageDelete(p.path); }
     else { hidden.add(p.id); saveHidden(); }
-    await load(next ? next.id : null);
+    await load(batchMode && !forEveryone ? p.id : (next ? next.id : null));
   } catch (e) { toast(t('deleteFail') + ' (' + e.message + ')', 10000); }
   finally { busy = false; }
 }
@@ -622,12 +682,13 @@ document.addEventListener('click', e => { if (!menu.contains(e.target)) closeMen
 // ---------- Admin mode (double-tap the lower-left corner of the icon photo, then the password) ----------
 const ADMIN_PASSWORD = 'god';
 const pwEl = document.getElementById('pw'), pwInput = document.getElementById('pwInput'), pwErr = document.getElementById('pwErr');
-function setAdmin(on) {
+function setAdmin(on, silent) {
   adminMode = on;
   document.body.classList.toggle('admin', on);
-  deleteBtn.textContent = t(on ? 'deleteMe' : 'delete');   // admin sees: Delete for me / Delete for everyone
-  toast(t(on ? 'adminToastOn' : 'adminToastOff'), 1800);
+  if (on) store.set(ADMIN_KEY, '1'); else store.del(ADMIN_KEY);     // admin mode stays on until you exit it
+  if (!silent) toast(t(on ? 'adminToastOn' : 'adminToastOff'), 1800);
 }
+if (store.get(ADMIN_KEY) === '1') setAdmin(true, true);
 function openPw() {
   closeMenu(); pwInput.value = ''; pwErr.textContent = '';
   pwEl.classList.add('open');
@@ -716,6 +777,36 @@ document.getElementById('rulesYes').addEventListener('click', () => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') rulesEl.classList.remove('open'); });
 
+// ---------- Shuffle and Batch hide ----------
+const shuffleBtn = document.getElementById('shuffleBtn'), batchBtn = document.getElementById('batchBtn');
+function setToggleUI(btn, on) {
+  btn.querySelector('.state').textContent = t(on ? 'on' : 'off');
+  btn.setAttribute('aria-checked', on ? 'true' : 'false');
+}
+setToggleUI(shuffleBtn, shuffleOn);
+shuffleBtn.addEventListener('click', async () => {
+  closeMenu();
+  shuffleOn = !shuffleOn;
+  store.set(SHUFFLE_KEY, shuffleOn ? '1' : '0');
+  shuffleKeys.clear();                       // a fresh random order each time you switch it on
+  setToggleUI(shuffleBtn, shuffleOn);
+  try { await load(currentId); } catch (e) {}
+});
+function nearestVisibleId() {
+  const i = photos.findIndex(p => p.id === currentId);
+  for (let d = 1; d < photos.length; d++)
+    for (const j of [i + d, i - d]) { const q = photos[j]; if (q && !hidden.has(q.id)) return q.id; }
+  return null;
+}
+batchBtn.addEventListener('click', async () => {
+  closeMenu();
+  let showId = currentId;
+  if (batchMode && hidden.has(currentId)) showId = nearestVisibleId();   // leaving batch mode: move off a hidden photo
+  batchMode = !batchMode;
+  setToggleUI(batchBtn, batchMode);
+  try { await load(showId); } catch (e) {}
+});
+
 // ---------- Autoscroll: next photo every 4 seconds, in a loop ----------
 const autoBtn = document.getElementById('autoBtn');
 let autoTimer = null;
@@ -765,8 +856,10 @@ window.addEventListener('keydown', e => {
 })();
 
 // ---------- Auto-refresh: pick up photos added or deleted by other people ----------
+let lastVisible = Date.now();
 async function refresh() {
   if (busy || document.hidden || !configured) return;
+  if (Date.now() - lastVisible < 20000) return;     // never right after coming back to the app
   try {
     const list = await listPhotos();
     if (list.map(p => p.id).join() === photos.map(p => p.id).join()) return;   // nothing changed
@@ -776,7 +869,7 @@ async function refresh() {
   } catch (e) { /* try again next time */ }
 }
 setInterval(refresh, 45000);                                              // every 45 seconds
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });  // when you come back to the page
+document.addEventListener('visibilitychange', () => { if (!document.hidden) lastVisible = Date.now(); });   // coming back to the app does NOT refresh
 </script>
 </body>
 </html>
